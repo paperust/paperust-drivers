@@ -1,7 +1,7 @@
 [package]
 name = "paperust-drivers"
 description = "Drivers for the I2C chips of Xteink readers on top of embedded-hal: GT911 touch, BQ27220 and CW2017 fuel gauges, BM8563 and DS3231 real-time clocks"
-keywords = ["embedded-hal", "driver", "gt911", "bq27220", "rtc"]
+keywords = ["embedded-hal", "gt911", "bq27220", "cw2017", "rtc"]
 categories = ["embedded", "hardware-support", "no-std"]
 readme = "README.md"
 version.workspace = true
