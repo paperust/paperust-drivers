@@ -111,6 +111,9 @@ pub enum Error<E> {
     /// The clock lost its time since it was last set: the BM8563 saw its supply drop (the VL
     /// bit), or the DS3231 oscillator stopped.
     TimeLost,
+    /// A write longer than the seven time registers; nothing was sent. The drivers never make
+    /// one.
+    TooLong,
 }
 
 impl<E> From<E> for Error<E> {
@@ -173,12 +176,12 @@ impl<I2C: I2c> Registers<I2C> {
     }
 
     /// Writes up to seven registers from `register` on, with the register number, in one write.
-    fn write(&mut self, register: u8, data: &[u8]) -> Result<(), I2C::Error> {
+    fn write(&mut self, register: u8, data: &[u8]) -> Result<(), Error<I2C::Error>> {
         let mut frame = [0u8; 8];
-        // The callers write at most the seven time registers.
-        frame[1..=data.len()].copy_from_slice(data);
+        let body = frame.get_mut(1..=data.len()).ok_or(Error::TooLong)?;
+        body.copy_from_slice(data);
         frame[0] = register;
-        self.i2c.write(self.address, &frame[..=data.len()])
+        Ok(self.i2c.write(self.address, &frame[..=data.len()])?)
     }
 }
 
@@ -238,7 +241,7 @@ impl<I2C: I2c> Rtc for Bm8563<I2C> {
             decimal_to_bcd(value.month),
             decimal_to_bcd((value.year % 100) as u8),
         ];
-        Ok(self.registers.write(0x02, &data)?)
+        self.registers.write(0x02, &data)
     }
 }
 
@@ -312,7 +315,7 @@ impl<I2C: I2c> Rtc for Ds3231<I2C> {
         self.registers.write(0x00, &data)?;
         let mut status = [0u8];
         self.registers.read(DS3231_STATUS_REGISTER, &mut status)?;
-        Ok(self.registers.write(DS3231_STATUS_REGISTER, &[status[0] & !DS3231_OSCILLATOR_STOPPED])?)
+        self.registers.write(DS3231_STATUS_REGISTER, &[status[0] & !DS3231_OSCILLATOR_STOPPED])
     }
 }
 
@@ -449,6 +452,13 @@ mod tests {
         assert_eq!(rtc.read().map(|time| time.month), Ok(1));
         rtc.registers.i2c.registers[0x05] = 0x13;
         assert_eq!(rtc.read_unix_seconds(), None, "month 13 is not a time");
+    }
+
+    #[test]
+    fn a_write_longer_than_the_time_registers_sends_nothing() {
+        let mut registers = Registers::new(Mock::new(&[]), BM8563_ADDRESS);
+        assert_eq!(registers.write(0x00, &[0; 8]), Err(Error::TooLong));
+        registers.i2c.done();
     }
 
     #[test]

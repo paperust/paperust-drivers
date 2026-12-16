@@ -37,13 +37,15 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
   (finds the clock and sets it running), `read` and `write` of a UTC `rtc::DateTime`, and
   `read_unix_seconds`. `rtc::Error` tells a bus error from a clock that `begin` did not find and
   from a clock that lost its time (the BM8563 VL bit, the DS3231 oscillator-stop flag, which
-  `write` clears). `DateTime` converts to and from Unix seconds (`is_valid` for 1970 to 2099,
-  `to_unix_seconds`, `from_unix_seconds`); `bcd_to_decimal` and `decimal_to_bcd`.
+  `write` clears); `TooLong` guards the register writes. `DateTime` converts to and from Unix
+  seconds (`is_valid` for 1970 to 2099, `to_unix_seconds`, `from_unix_seconds`);
+  `bcd_to_decimal` and `decimal_to_bcd`.
 
 ## Limits and security
 
 - Every transfer is one `write` or one `write_read` of a few bytes: a register number (16-bit
-  big-endian on the GT911) and at most seven data bytes. Nothing allocates.
+  big-endian on the GT911), then at most seven data bytes written or eight read (the GT911 point
+  record). Nothing allocates.
 - The drivers neither retry nor time out on their own: the bus decides how long a transfer may
   take. The BQ27220 load waits only through the delay it is given (10 ms after a block select,
   up to 2 s and 5 s while `finish_design_capacity` polls CONFIG UPDATE).
