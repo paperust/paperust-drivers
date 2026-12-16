@@ -1,6 +1,6 @@
 # paperust-drivers
 
-Drivers for the I2C chips of Xteink readers: GT911 touch, BQ27220 fuel gauge, BM8563 and DS3231 real-time clocks.
+Drivers for the I2C chips of Xteink readers: GT911 touch, BQ27220 and CW2017 fuel gauges, BM8563 and DS3231 real-time clocks.
 
 The chip layer of [Paperust](https://github.com/paperust/paperust), the firmware for Xteink
 e-paper readers. Each driver owns an [`embedded-hal`](https://crates.io/crates/embedded-hal) 1.0
@@ -33,6 +33,17 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
     pair cut by more than 4 s starts over once. `finish_design_capacity` closes the load before
     sleep, leaving the gauge sealed and out of CONFIG UPDATE; a gauge made with `new` is read
     only.
+- `cw2017::Cw2017` (X4 Pro fuel gauge) at `cw2017::ADDRESS` (0x63), with a delay and a
+  `cw2017::Config`: the battery profile the gauge must hold (80 bytes, `None` for the factory
+  calibration) and whether the driver may write it and restart the gauge
+  (`allow_configuration`). `state_of_charge(now_ms)` (percent) and `voltage(now_ms)` (mV) are
+  one poll each, `None` without a valid value. The first poll sets the gauge up: it checks the
+  mode, the version and the stored profile, and, when allowed, writes a different profile and
+  restarts the gauge (MODE 0xF0, 0x30, 0x00, 20 ms apart), then waits for the version to read
+  running. Three unhealthy charge polls without a good one between (the gauge asleep or
+  stopped, or a charge above 100 % with a profile) set it up again, failed attempts backing off
+  from 1 s to 32 s; how often to poll and what to show between polls is the board's.
+  `version_is_running` and `millivolts` decode the registers.
 - `rtc::Bm8563` (X4 Pro) and `rtc::Ds3231` (X3), both behind the `rtc::Rtc` trait: `begin`
   (finds the clock and sets it running), `read` and `write` of a UTC `rtc::DateTime`, and
   `read_unix_seconds`. `rtc::Error` tells a bus error from a clock that `begin` did not find and
@@ -48,7 +59,11 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
   record). Nothing allocates.
 - The drivers neither retry nor time out on their own: the bus decides how long a transfer may
   take. The BQ27220 load waits only through the delay it is given (10 ms after a block select,
-  up to 2 s and 5 s while `finish_design_capacity` polls CONFIG UPDATE).
+  up to 2 s and 5 s while `finish_design_capacity` polls CONFIG UPDATE). A CW2017 restart waits
+  through its delay too: 60 ms, then up to 50 version reads 20 ms apart, about 1.1 s in all.
+- The CW2017 driver writes the gauge's profile and restarts it only with
+  `allow_configuration`, and only after a read showed the stored profile differs; a failed read
+  writes nothing. A failed transfer is a poll without a value, never an error.
 - A Data Memory write of the BQ27220 only replaces a value the load recognises, with a checksum
   adjusted for the two bytes that change. A failed step closes the load (exit, then seal,
   verified) and retries the close with a growing gap; the load never counts as done while the
@@ -60,6 +75,7 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
 
 ```rust,ignore
 use paperust_drivers::bq27220::{self, Bq27220};
+use paperust_drivers::cw2017::{self, Cw2017};
 use paperust_drivers::gt911::{self, Gt911};
 use paperust_drivers::rtc::{Ds3231, Rtc};
 
@@ -79,6 +95,11 @@ while gauge.service_design_capacity(now_ms()) {
     // ... the main loop's own work ...
 }
 gauge.finish_design_capacity(); // before sleep
+
+// The X4 Pro gauge, polled once a second; `PROFILE` is the battery's 80-byte profile.
+let config = cw2017::Config { profile: Some(&PROFILE), allow_configuration: true };
+let mut x4pro_gauge = Cw2017::new(x4pro_gauge_bus, delay, config);
+let percent = x4pro_gauge.state_of_charge(now_ms()); // None: show the last good value
 
 let mut clock = Ds3231::new(clock_bus);
 clock.begin()?;
@@ -110,7 +131,9 @@ The tests are unit tests in `src/`. Each driver has transaction tests on
 [`embedded-hal-mock`](https://crates.io/crates/embedded-hal-mock), which check the bytes of every
 transfer and the reaction to a failed one; many follow the C++ unit tests of
 [PapyriX](https://github.com/bigbag/papyrix-reader) for the same code (the GT911 frames, the RTC
-clock policy and chips, the BQ27220 reads and design-capacity load).
+clock policy and chips, the BQ27220 reads and design-capacity load, the CW2017 setup and
+recovery). The CW2017 tests of the C++ backend run on a fake gauge polled as the board polls it,
+once a second with the last good value kept.
 
 The design-capacity load also runs on a model of the X3 gauge from `BatteryMonitorCapacityTest.cpp`
 (keys sent back to back are ignored, a second key more than 4 s after the first is dropped,
@@ -124,7 +147,7 @@ recorded once and frozen: the recording program is in the history of the former
 None: the crate depends only on `embedded-hal`.
 
 Used by `paperust-platform` of [paperust](https://github.com/paperust/paperust), which reads the
-touch frames, the gauge and the clocks for the boards, and by its firmware
+touch frames, the gauges and the clocks for the boards, and by its firmware
 (`firmware/paperust-fw`), which gives the drivers the I2C bus.
 
 ## Documentation
