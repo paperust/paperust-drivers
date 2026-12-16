@@ -42,7 +42,8 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
   restarts the gauge (MODE 0xF0, 0x30, 0x00, 20 ms apart), then waits for the version to read
   running. Three unhealthy charge polls without a good one between (the gauge asleep or
   stopped, or a charge above 100 % with a profile) set it up again, failed attempts backing off
-  from 1 s to 32 s; how often to poll and what to show between polls is the board's.
+  from 1 s to 32 s. The count of unhealthy polls assumes polls about 1 s apart, as the C++
+  firmware makes them: the caller gates the polls, and decides what to show between them.
   `version_is_running` and `millivolts` decode the registers.
 - `rtc::Bm8563` (X4 Pro) and `rtc::Ds3231` (X3), both behind the `rtc::Rtc` trait: `begin`
   (finds the clock and sets it running), `read` and `write` of a UTC `rtc::DateTime`, and
@@ -57,10 +58,11 @@ what a board makes of the readings (touch gestures, the battery shown, the wall 
 - Every transfer is one `write` or one `write_read` of a few bytes: a register number (16-bit
   big-endian on the GT911), then at most seven data bytes written or eight read (the GT911 point
   record). Nothing allocates.
-- The drivers neither retry nor time out on their own: the bus decides how long a transfer may
-  take. The BQ27220 load waits only through the delay it is given (10 ms after a block select,
-  up to 2 s and 5 s while `finish_design_capacity` polls CONFIG UPDATE). A CW2017 restart waits
-  through its delay too: 60 ms, then up to 50 version reads 20 ms apart, about 1.1 s in all.
+- The drivers neither retry a transfer nor time out on their own: the bus decides how long a
+  transfer may take. The BQ27220 load waits only through the delay it is given (10 ms after a
+  block select, up to 2 s and 5 s while `finish_design_capacity` polls CONFIG UPDATE). A CW2017
+  restart waits through its delay too: 60 ms, then up to 50 version reads 20 ms apart, about
+  1.1 s in all.
 - The CW2017 driver writes the gauge's profile and restarts it only with
   `allow_configuration`, and only after a read showed the stored profile differs; a failed read
   writes nothing. A failed transfer is a poll without a value, never an error.
