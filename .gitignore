@@ -1,0 +1,7 @@
+/target
+/out
+.direnv
+result
+# A library: the lock file is not published. With the sibling repositories next to this one,
+# the shared `../.cargo/config.toml` would also record its patches here (`[[patch.unused]]`).
+/Cargo.lock

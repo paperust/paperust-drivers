@@ -1,0 +1,38 @@
+[package]
+name = "paperust-drivers"
+description = "Drivers for the I2C chips of Xteink readers on top of embedded-hal: GT911 touch, BQ27220 fuel gauge, BM8563 and DS3231 real-time clocks"
+keywords = ["embedded-hal", "driver", "gt911", "bq27220", "rtc"]
+categories = ["embedded", "hardware-support", "no-std"]
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# The build tooling stays in the repository.
+include = ["/src", "/Cargo.toml", "/README.md", "/LICENSE-*", "/NOTICE"]
+
+[dependencies]
+embedded-hal = "1.0"
+
+[dev-dependencies]
+embedded-hal-mock = { version = "0.11", default-features = false, features = ["eh1"] }
+
+[lints]
+workspace = true
+
+[workspace]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/paperust/paperust-drivers"
+rust-version = "1.90"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
