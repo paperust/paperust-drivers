@@ -402,7 +402,7 @@ mod tests {
     use std::cell::{RefCell, RefMut};
     use std::rc::Rc;
 
-    use embedded_hal::i2c::{ErrorKind, ErrorType, Operation};
+    use embedded_hal::i2c::{ErrorKind, ErrorType, NoAcknowledgeSource, Operation};
     use embedded_hal_mock::eh1::i2c::{Mock, Transaction};
 
     use super::*;
@@ -1048,6 +1048,39 @@ mod tests {
         // A gauge without the load never touches its Data Memory.
         assert!(!gauge.service_design_capacity(0));
         assert!(gauge.finish_design_capacity());
+        gauge.release().0.done();
+    }
+
+    /// Each register converts on its own: the charge and the voltage as unsigned words, the
+    /// current as a two's-complement one over its whole range. A refused read is that read's
+    /// error only, and the next read goes out as usual.
+    #[test]
+    fn register_reads_convert_and_fail_one_at_a_time() {
+        let expectations = [
+            read(STATE_OF_CHARGE, 0),
+            read(STATE_OF_CHARGE, 100),
+            read(VOLTAGE, 0xFFFF),
+            read(CURRENT, 0x7FFF),
+            read(CURRENT, 0x8000),
+            read(CURRENT, 0xFFFF),
+            read(CURRENT, 0),
+            read(VOLTAGE, 0).with_error(ErrorKind::NoAcknowledge(NoAcknowledgeSource::Address)),
+            read(CURRENT, 0).with_error(ErrorKind::ArbitrationLoss),
+            read(VOLTAGE, 4012),
+        ];
+        let mut gauge = Bq27220::new(Mock::new(&expectations), Ticks::default());
+        assert_eq!(gauge.state_of_charge(), Ok(0));
+        assert_eq!(gauge.state_of_charge(), Ok(100));
+        assert_eq!(gauge.voltage(), Ok(u16::MAX), "the driver does not judge the value");
+        assert_eq!(gauge.current(), Ok(i16::MAX));
+        assert_eq!(gauge.current(), Ok(i16::MIN));
+        assert_eq!(gauge.current(), Ok(-1));
+        assert_eq!(gauge.current(), Ok(0));
+        assert_eq!(gauge.voltage(), Err(ErrorKind::NoAcknowledge(NoAcknowledgeSource::Address)));
+        assert_eq!(gauge.current(), Err(ErrorKind::ArbitrationLoss));
+        assert_eq!(gauge.voltage(), Ok(4012));
+        // Reads never wait.
+        assert_eq!(gauge.timer_mut().0, 0);
         gauge.release().0.done();
     }
 
