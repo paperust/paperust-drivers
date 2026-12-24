@@ -121,7 +121,7 @@ The crate depends on no other Paperust repository and builds on its own, without
 checkouts. If the shared Cargo configuration is installed as `.cargo/config.toml` in the parent
 directory, Cargo loads its patches, so the other library checkouts must then be present; see
 [Development setup](https://github.com/paperust/paperust#development-setup) and
-[Library repositories](https://paperust-site.paperust.workers.dev/developers/building/#library-repositories).
+[Library repositories](https://paperust.com/developers/building/#library-repositories).
 The tests read no data from other repositories.
 
 CI (`.github/workflows/check.yaml`) runs `nix develop -c just check` on a checkout of this
@@ -154,9 +154,9 @@ touch frames, the gauges and the clocks for the boards, and by its firmware
 
 ## Documentation
 
-- [Architecture: repositories](https://paperust-site.paperust.workers.dev/developers/architecture/#repositories)
-- [Clock: where the time comes from](https://paperust-site.paperust.workers.dev/guides/clock/#where-the-time-comes-from)
-- [Verification: snapshots](https://paperust-site.paperust.workers.dev/developers/verification/#snapshots)
+- [Architecture: repositories](https://paperust.com/developers/architecture/#repositories)
+- [Clock: where the time comes from](https://paperust.com/guides/clock/#where-the-time-comes-from)
+- [Verification: snapshots](https://paperust.com/developers/verification/#snapshots)
 
 ## License
 
